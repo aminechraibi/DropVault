@@ -192,7 +192,7 @@ jobs:
 
           # Check latest non-draft, non-prerelease published release
           res = subprocess.run(
-              ["gh", "release", "list", "--exclude-drafts", "--exclude-pre-releases", "--limit", "1", "--json", "tagName,name,body"],
+              ["gh", "release", "list", "--exclude-drafts", "--exclude-pre-releases", "--limit", "1", "--json", "tagName,name"],
               capture_output=True, text=True
           )
           if res.returncode != 0:
@@ -205,10 +205,18 @@ jobs:
               write_out("should_release", "true")
               sys.exit(0)
 
-          latest = releases[0]
-          prev_tag = latest["tagName"]
+          prev_tag = releases[0]["tagName"]
+          view_res = subprocess.run(
+              ["gh", "release", "view", prev_tag, "--json", "tagName,name,body"],
+              capture_output=True, text=True
+          )
+          if view_res.returncode != 0:
+              print(f"::error::Failed to fetch details for release {prev_tag}: {view_res.stderr}")
+              sys.exit(1)
+
+          latest = json.loads(view_res.stdout or "{}")
           prev_name = prev_tag.lstrip("v")
-          body_text = (latest.get("name", "") + "\n" + latest.get("body", ""))
+          body_text = (latest.get("name") or "") + "\n" + (latest.get("body") or "")
           prev_code_m = re.search(r"Build\s+(\d+)|versionCode[:=\s]+(\d+)", body_text, re.IGNORECASE)
           prev_code = int(prev_code_m.group(1) or prev_code_m.group(2)) if prev_code_m else None
 
