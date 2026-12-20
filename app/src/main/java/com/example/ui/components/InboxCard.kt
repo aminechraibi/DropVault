@@ -5,6 +5,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -89,11 +91,12 @@ fun InboxCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (item.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                             contentDescription = "Favorite",
-                            tint = if (item.favorite) Color(0xFFFFC107) else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (item.favorite) Color(0xFFFFC107) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
 
@@ -186,14 +189,14 @@ fun InboxCard(
 
 @Composable
 fun getTypeIcon(type: String) = when (type) {
-    ItemType.TEXT -> Icons.Default.Notes
+    ItemType.TEXT -> Icons.AutoMirrored.Filled.Notes
     ItemType.URL -> Icons.Default.Link
     ItemType.IMAGE -> Icons.Default.Image
     ItemType.AUDIO -> Icons.Default.GraphicEq
     ItemType.VIDEO -> Icons.Default.Movie
     ItemType.PDF -> Icons.Default.PictureAsPdf
     ItemType.DOCUMENT -> Icons.Default.Description
-    else -> Icons.Default.InsertDriveFile
+    else -> Icons.AutoMirrored.Filled.InsertDriveFile
 }
 
 @Composable

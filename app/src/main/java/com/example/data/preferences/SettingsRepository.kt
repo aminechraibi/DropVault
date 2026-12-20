@@ -49,7 +49,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     val appTheme: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[KEY_APP_THEME] ?: "system"
+        prefs[KEY_APP_THEME] ?: "light"
     }
 
     val dynamicColor: Flow<Boolean> = context.dataStore.data.map { prefs ->

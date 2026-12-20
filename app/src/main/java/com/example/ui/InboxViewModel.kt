@@ -12,8 +12,11 @@ import com.example.data.preferences.SettingsRepository
 import com.example.data.storage.FileStorageManager
 import com.example.device.DeviceInfoProvider
 import com.example.device.StorageInfoProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class InboxUiState(
     val searchQuery: String = "",
@@ -58,6 +61,13 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         .map { it ?: 0L }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
+    val appTheme: StateFlow<String> = settingsRepository.appTheme
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "light")
+
+    val dynamicColor: StateFlow<Boolean> = settingsRepository.dynamicColor
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val items: StateFlow<List<InboxItem>> = _uiState.flatMapLatest { state ->
         when {
             state.isFavoritesTab -> repository.getFavoriteItems()
@@ -172,7 +182,62 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.deleteFolder(folderId) }
     }
 
+    fun setAppTheme(theme: String) {
+        viewModelScope.launch { settingsRepository.setAppTheme(theme) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
+    }
+
     fun clearCache() {
         viewModelScope.launch { repository.clearCache() }
+    }
+
+    fun clearAllData(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.clearAllData()
+            }
+            onComplete()
+        }
+    }
+
+    fun exportBackupToUri(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = repository.exportBackupJson()
+                    val output = contentResolver.openOutputStream(uri)
+                        ?: error("Unable to open destination file.")
+                    output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        writer.write(json)
+                    }
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    fun importBackupFromUri(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        onResult: (Result<com.example.data.backup.BackupRestoreSummary>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = contentResolver.openInputStream(uri)
+                        ?: error("Unable to open selected backup file.")
+                    val rawJson = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    repository.importBackupJson(rawJson).getOrThrow()
+                }
+            }
+            onResult(result)
+        }
     }
 }

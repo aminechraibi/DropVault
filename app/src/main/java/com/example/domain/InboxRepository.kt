@@ -187,6 +187,22 @@ class InboxRepository(
 
     fun clearCache() = fileStorageManager.clearCache()
     fun getCacheSize() = fileStorageManager.getCacheSize()
+
+    private val backupManager = com.example.data.backup.BackupManager(inboxDao, settingsRepository)
+
+    suspend fun exportBackupJson(): String = backupManager.exportToJson()
+
+    suspend fun importBackupJson(rawJson: String): Result<com.example.data.backup.BackupRestoreSummary> =
+        backupManager.importFromJson(rawJson)
+
+    suspend fun clearAllData() {
+        fileStorageManager.clearAllInboxFiles()
+        fileStorageManager.clearCache()
+        inboxDao.clearAllItems()
+        inboxDao.clearAllFolders()
+        inboxDao.clearAllTags()
+        settingsRepository.regeneratePin()
+    }
 }
 
 private fun String?.isNull_or_empty(): Boolean = this == null || this.isEmpty()

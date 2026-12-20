@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ServerService : Service() {
 
@@ -75,12 +76,15 @@ class ServerService : Service() {
                 httpServer = LocalHttpServer(port, applicationContext, repository, pin).apply {
                     start()
                 }
-                isRunning = true
 
                 val ip = deviceInfo.getLocalIpAddress()
-                showNotification(ip, port, pin)
+                showNotification(ip, port, pin, startInForeground = true)
+                isRunning = true
             } catch (e: Exception) {
                 e.printStackTrace()
+                httpServer?.stop()
+                httpServer = null
+                isRunning = false
                 stopSelf()
             }
         }
@@ -100,15 +104,24 @@ class ServerService : Service() {
             currentPin = newPin
             httpServer?.updatePin(newPin)
 
-            val deviceInfo = DeviceInfoProvider(applicationContext)
-            val ip = deviceInfo.getLocalIpAddress()
-            showNotification(ip, currentPort, newPin)
+            if (isRunning) {
+                val deviceInfo = DeviceInfoProvider(applicationContext)
+                val ip = deviceInfo.getLocalIpAddress()
+                showNotification(ip, currentPort, newPin, startInForeground = false)
+            }
 
-            onNewPin(newPin)
+            withContext(Dispatchers.Main) {
+                onNewPin(newPin)
+            }
         }
     }
 
-    private fun showNotification(ip: String, port: Int, pin: String) {
+    private fun showNotification(
+        ip: String,
+        port: Int,
+        pin: String,
+        startInForeground: Boolean
+    ) {
         val channelId = "local_inbox_server_channel"
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -144,10 +157,18 @@ class ServerService : Service() {
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        if (startInForeground) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            notificationManager.notify(NOTIFICATION_ID, notification)
         }
     }
 

@@ -121,11 +121,12 @@ fun ServerStatusCard(
                                 letterSpacing = 2.sp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            IconButton(onClick = onRegeneratePin, modifier = Modifier.size(24.dp)) {
+                            IconButton(onClick = onRegeneratePin) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "Regenerate PIN",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }

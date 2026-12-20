@@ -4,9 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.InboxViewModel
 import com.example.ui.components.AppScaffold
@@ -23,8 +25,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            Theme {
-                val viewModel: InboxViewModel = viewModel()
+            val viewModel: InboxViewModel = viewModel()
+            val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
+            val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val isDarkTheme = when (appTheme) {
+                "dark" -> true
+                "system" -> systemDark
+                else -> false
+            }
+
+            Theme(darkTheme = isDarkTheme, dynamicColor = dynamicColor) {
                 var currentScreen by remember { mutableStateOf(NavigationScreen.INBOX) }
 
                 AppScaffold(

@@ -128,9 +128,15 @@ class FileStorageManager(private val context: Context) {
     }
 
     fun deleteFile(filePath: String?): Boolean {
-        if (filePath.isNull_or_empty()) return false
+        if (filePath.isNullOrEmpty()) return false
         val file = File(filePath)
         return if (file.exists()) file.delete() else false
+    }
+
+    fun clearAllInboxFiles(): Boolean {
+        val cleared = deleteContents(inboxDir)
+        if (!inboxDir.exists()) inboxDir.mkdirs()
+        return cleared
     }
 
     fun getCacheSize(): Long {

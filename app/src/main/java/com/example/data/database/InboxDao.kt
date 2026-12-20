@@ -89,4 +89,24 @@ interface InboxDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTag(tag: InboxTag): Long
+
+    // Backup / Restore / Clear All
+    @Query("SELECT * FROM inbox_items ORDER BY createdAt ASC")
+    suspend fun getAllItemsSnapshot(): List<InboxItem>
+
+    @Query("SELECT * FROM folders ORDER BY id ASC")
+    suspend fun getAllFoldersSnapshot(): List<InboxFolder>
+
+    @Query("SELECT * FROM tags ORDER BY id ASC")
+    suspend fun getAllTagsSnapshot(): List<InboxTag>
+
+    @Query("DELETE FROM inbox_items")
+    suspend fun clearAllItems()
+
+    @Query("DELETE FROM folders")
+    suspend fun clearAllFolders()
+
+    @Query("DELETE FROM tags")
+    suspend fun clearAllTags()
 }
+
