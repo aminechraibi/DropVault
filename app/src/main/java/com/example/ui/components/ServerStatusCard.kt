@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +58,7 @@ fun ServerStatusCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isRunning) Color(0xFF22C55E) else Color(0xFFEF4444)
+                        color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     ) {
                         Box(modifier = Modifier.size(12.dp))
                     }
@@ -77,7 +78,8 @@ fun ServerStatusCard(
 
                 Switch(
                     checked = isRunning,
-                    onCheckedChange = onToggleServer
+                    onCheckedChange = onToggleServer,
+                    modifier = Modifier.testTag("server_toggle_switch")
                 )
             }
 

@@ -53,7 +53,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     val dynamicColor: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[KEY_DYNAMIC_COLOR] ?: true
+        prefs[KEY_DYNAMIC_COLOR] ?: false
     }
 
     suspend fun setServerPort(port: Int) {

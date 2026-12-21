@@ -134,7 +134,7 @@ class BackupManager(
                 settingsRepository.setQuickSaveEnabled(prefs.optBoolean("quickSaveEnabled", true))
             }
             if (prefs.has("dynamicColor")) {
-                settingsRepository.setDynamicColor(prefs.optBoolean("dynamicColor", true))
+                settingsRepository.setDynamicColor(prefs.optBoolean("dynamicColor", false))
             }
             val port = prefs.optInt("serverPort", -1)
             if (port in 1024..65535) {

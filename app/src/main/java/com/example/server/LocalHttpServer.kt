@@ -12,17 +12,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
-import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class LocalHttpServer(
     port: Int,
     private val context: Context,
     private val repository: InboxRepository,
-    private var activePin: String
+    @Volatile private var activePin: String
 ) : NanoHTTPD(port) {
 
-    private val sessionTokens = mutableSetOf<String>()
+    private val sessionTokens = ConcurrentHashMap.newKeySet<String>()
     private val deviceInfoProvider = DeviceInfoProvider(context)
     private val storageInfoProvider = StorageInfoProvider(context)
 
@@ -35,26 +35,49 @@ class LocalHttpServer(
         val uri = session.uri
         val method = session.method
 
+        if (method == Method.OPTIONS) {
+            return newFixedLengthResponse(Response.Status.NO_CONTENT, "text/plain", "").apply {
+                addHeader("Access-Control-Allow-Origin", "*")
+                addHeader("Access-Control-Allow-Headers", "Content-Type, X-Auth-Token")
+                addHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+            }
+        }
+
         if (uri == "/" || uri == "/index.html") {
-            return newFixedLengthResponse(Response.Status.OK, "text/html", WebAssets.INDEX_HTML)
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", WebAssets.INDEX_HTML)
         }
 
         if (uri == "/api/login" && method == Method.POST) {
             val body = parseJsonBody(session)
-            val pin = body.optString("pin")
-            return if (pin == activePin) {
+            val pin = body.optString("pin").trim()
+            return if (pin.isNotEmpty() && pin == activePin) {
                 val token = UUID.randomUUID().toString()
                 sessionTokens.add(token)
-                jsonResponse(JSONObject().put("status", "ok").put("token", token))
+                jsonResponse(JSONObject().put("status", "ok").put("token", token)).apply {
+                    addHeader("Set-Cookie", "$AUTH_COOKIE_NAME=$token; Path=/; HttpOnly; SameSite=Strict")
+                }
             } else {
-                jsonResponse(JSONObject().put("status", "error").put("message", "Invalid PIN"), Response.Status.UNAUTHORIZED)
+                jsonResponse(
+                    JSONObject().put("status", "error").put("message", "Invalid PIN"),
+                    Response.Status.UNAUTHORIZED
+                )
             }
         }
 
-        // Authenticate API requests
-        val token = session.headers["x-auth-token"] ?: getQueryParam(session, "token")
+        // Authenticate API requests via header, query parameter, or HttpOnly cookie
+        val token = resolveAuthToken(session)
         if (token == null || !sessionTokens.contains(token)) {
-            return jsonResponse(JSONObject().put("error", "Unauthorized"), Response.Status.UNAUTHORIZED)
+            return jsonResponse(
+                JSONObject().put("error", "Unauthorized"),
+                Response.Status.UNAUTHORIZED
+            )
+        }
+
+        if (uri == "/api/logout" && method == Method.POST) {
+            sessionTokens.remove(token)
+            return jsonResponse(JSONObject().put("status", "ok")).apply {
+                addHeader("Set-Cookie", "$AUTH_COOKIE_NAME=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
+            }
         }
 
         return try {
@@ -68,11 +91,27 @@ class LocalHttpServer(
                 uri == "/api/items/url" && method == Method.POST -> handleCreateUrl(session)
                 uri == "/api/upload" && method == Method.POST -> handleUpload(session)
                 uri.startsWith("/api/items/") && method == Method.DELETE -> handleDeleteItem(uri)
-                else -> newFixedLengthResponse(Response.Status.NOT_FOUND, "application/json", "{\"error\": \"Not Found\"}")
+                else -> jsonResponse(JSONObject().put("error", "Not Found"), Response.Status.NOT_FOUND)
             }
         } catch (e: Exception) {
-            jsonResponse(JSONObject().put("error", e.message ?: "Server error"), Response.Status.INTERNAL_ERROR)
+            jsonResponse(
+                JSONObject().put("error", e.message ?: "Server error"),
+                Response.Status.INTERNAL_ERROR
+            )
         }
+    }
+
+    private fun resolveAuthToken(session: IHTTPSession): String? {
+        val headerToken = session.headers["x-auth-token"]?.takeIf { it.isNotBlank() }
+        if (headerToken != null) return headerToken
+
+        val queryToken = getQueryParam(session, "token")?.takeIf { it.isNotBlank() }
+        if (queryToken != null) return queryToken
+
+        val cookieToken = session.cookies?.read(AUTH_COOKIE_NAME)?.takeIf { it.isNotBlank() }
+        if (cookieToken != null) return cookieToken
+
+        return null
     }
 
     private fun handleDevice(): Response {
@@ -100,7 +139,7 @@ class LocalHttpServer(
 
     private fun handleGetItems(session: IHTTPSession): Response {
         val query = getQueryParam(session, "q") ?: ""
-        val typeFilter = getQueryParam(session, "type")
+        val typeFilter = getQueryParam(session, "type")?.takeIf { it.isNotBlank() }
 
         val items = runBlocking {
             if (query.isNotBlank() || typeFilter != null) {
@@ -119,62 +158,85 @@ class LocalHttpServer(
 
     private fun handleServeFile(session: IHTTPSession, uri: String): Response {
         val idStr = uri.removePrefix("/api/files/").split("?")[0]
-        val id = idStr.toLongOrNull() ?: return jsonResponse(JSONObject().put("error", "Invalid ID"), Response.Status.BAD_REQUEST)
+        val id = idStr.toLongOrNull()
+            ?: return jsonResponse(JSONObject().put("error", "Invalid ID"), Response.Status.BAD_REQUEST)
 
         val item = runBlocking { repository.getItemById(id) }
-        if (item?.localFilePath == null) {
-            return jsonResponse(JSONObject().put("error", "File not found"), Response.Status.NOT_FOUND)
-        }
+        val filePath = item?.localFilePath
+            ?: return jsonResponse(JSONObject().put("error", "File not found"), Response.Status.NOT_FOUND)
 
-        val file = File(item.localFilePath)
+        val file = File(filePath)
         if (!file.exists()) {
             return jsonResponse(JSONObject().put("error", "Physical file missing"), Response.Status.NOT_FOUND)
         }
 
-        val mimeType = item.mimeType
+        val mimeType = item.mimeType.ifBlank { "application/octet-stream" }
         val isDownload = getQueryParam(session, "download") == "true"
 
-        // Handle HTTP Range for media seeking
         val rangeHeader = session.headers["range"]
         if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
             return serveRangeFile(file, mimeType, rangeHeader)
         }
 
         val response = newFixedLengthResponse(Response.Status.OK, mimeType, FileInputStream(file), file.length())
+        response.addHeader("Accept-Ranges", "bytes")
+        response.addHeader("Cache-Control", "no-store")
         if (isDownload) {
-            response.addHeader("Content-Disposition", "attachment; filename=\"${item.originalFileName ?: file.name}\"")
+            val safeName = (item.originalFileName ?: file.name)
+                .replace(Regex("[\"\\r\\n]"), "_")
+                .ifBlank { "download" }
+            response.addHeader("Content-Disposition", "attachment; filename=\"$safeName\"")
         }
         return response
     }
 
     private fun serveRangeFile(file: File, mimeType: String, rangeHeader: String): Response {
         val fileLength = file.length()
-        var start: Long = 0
-        var end: Long = fileLength - 1
+        if (fileLength <= 0L) {
+            return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+        }
 
+        var start = 0L
+        var end = fileLength - 1
         val range = rangeHeader.removePrefix("bytes=").split("-")
         try {
             if (range[0].isNotEmpty()) start = range[0].toLong()
             if (range.size > 1 && range[1].isNotEmpty()) end = range[1].toLong()
-        } catch (e: Exception) { }
+        } catch (_: Exception) {
+            return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+        }
 
         if (end >= fileLength) end = fileLength - 1
+        if (start < 0 || start > end) {
+            return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "").apply {
+                addHeader("Content-Range", "bytes */$fileLength")
+            }
+        }
+
         val contentLength = end - start + 1
-
         val fis = FileInputStream(file)
-        fis.skip(start)
+        if (start > 0) {
+            var remaining = start
+            while (remaining > 0) {
+                val skipped = fis.skip(remaining)
+                if (skipped <= 0) break
+                remaining -= skipped
+            }
+        }
 
-        val response = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mimeType, fis, contentLength)
-        response.addHeader("Content-Range", "bytes $start-$end/$fileLength")
-        response.addHeader("Content-Length", contentLength.toString())
-        response.addHeader("Accept-Ranges", "bytes")
-        return response
+        return newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mimeType, fis, contentLength).apply {
+            addHeader("Content-Range", "bytes $start-$end/$fileLength")
+            addHeader("Content-Length", contentLength.toString())
+            addHeader("Accept-Ranges", "bytes")
+        }
     }
 
     private fun handleCreateText(session: IHTTPSession): Response {
         val body = parseJsonBody(session)
         val text = body.optString("text")
-        if (text.isBlank()) return jsonResponse(JSONObject().put("error", "Empty text"), Response.Status.BAD_REQUEST)
+        if (text.isBlank()) {
+            return jsonResponse(JSONObject().put("error", "Empty text"), Response.Status.BAD_REQUEST)
+        }
 
         val item = runBlocking { repository.saveTextOrUrl(text, sourceApp = "Web Access") }
         return jsonResponse(itemToJson(item))
@@ -182,8 +244,10 @@ class LocalHttpServer(
 
     private fun handleCreateUrl(session: IHTTPSession): Response {
         val body = parseJsonBody(session)
-        val url = body.optString("url")
-        if (url.isBlank()) return jsonResponse(JSONObject().put("error", "Empty URL"), Response.Status.BAD_REQUEST)
+        val url = body.optString("url").trim()
+        if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            return jsonResponse(JSONObject().put("error", "Enter a valid http:// or https:// URL"), Response.Status.BAD_REQUEST)
+        }
 
         val item = runBlocking { repository.saveTextOrUrl(url, sourceApp = "Web Access") }
         return jsonResponse(itemToJson(item))
@@ -215,7 +279,8 @@ class LocalHttpServer(
 
     private fun handleDeleteItem(uri: String): Response {
         val idStr = uri.removePrefix("/api/items/").split("?")[0]
-        val id = idStr.toLongOrNull() ?: return jsonResponse(JSONObject().put("error", "Invalid ID"), Response.Status.BAD_REQUEST)
+        val id = idStr.toLongOrNull()
+            ?: return jsonResponse(JSONObject().put("error", "Invalid ID"), Response.Status.BAD_REQUEST)
 
         runBlocking {
             val item = repository.getItemById(id)
@@ -232,7 +297,7 @@ class LocalHttpServer(
         val postData = map["postData"] ?: ""
         return try {
             JSONObject(postData)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             JSONObject()
         }
     }
@@ -248,9 +313,9 @@ class LocalHttpServer(
             .put("title", item.title)
             .put("text", item.text)
             .put("url", item.url)
-            .put("localFilePath", item.localFilePath)
+            .put("hasFile", !item.localFilePath.isNullOrEmpty())
             .put("mimeType", item.mimeType)
-            .put("originalFileName", item.originalFileName)
+            .put("originalFileName", item.originalFileName ?: JSONObject.NULL)
             .put("fileSize", item.fileSize)
             .put("createdAt", item.createdAt)
             .put("favorite", item.favorite)
@@ -258,8 +323,13 @@ class LocalHttpServer(
     }
 
     private fun jsonResponse(data: Any, status: Response.IStatus = Response.Status.OK): Response {
-        val response = newFixedLengthResponse(status, "application/json", data.toString())
-        response.addHeader("Access-Control-Allow-Origin", "*")
-        return response
+        return newFixedLengthResponse(status, "application/json; charset=utf-8", data.toString()).apply {
+            addHeader("Access-Control-Allow-Origin", "*")
+            addHeader("Cache-Control", "no-store")
+        }
+    }
+
+    companion object {
+        private const val AUTH_COOKIE_NAME = "dropvault_token"
     }
 }

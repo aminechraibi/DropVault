@@ -65,19 +65,44 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, "light")
 
     val dynamicColor: StateFlow<Boolean> = settingsRepository.dynamicColor
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val allItemsStats: StateFlow<List<InboxItem>> = repository.observeAllItemsIncludingArchived()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val items: StateFlow<List<InboxItem>> = _uiState.flatMapLatest { state ->
+        val hasSearchOrFilter = state.searchQuery.isNotBlank() || state.selectedTypeFilter != null
         when {
+            hasSearchOrFilter -> repository.searchItemsInScope(
+                query = state.searchQuery,
+                typeFilter = state.selectedTypeFilter,
+                archived = state.isArchiveTab,
+                folderId = state.selectedFolderId,
+                onlyFavorites = state.isFavoritesTab
+            )
             state.isFavoritesTab -> repository.getFavoriteItems()
             state.isArchiveTab -> repository.getArchivedItems()
             state.selectedFolderId != null -> repository.getItemsByFolder(state.selectedFolderId)
-            state.searchQuery.isNotBlank() || state.selectedTypeFilter != null ->
-                repository.searchItems(state.searchQuery, state.selectedTypeFilter, state.isArchiveTab)
             else -> repository.getAllItems()
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun clearAllFilters() {
+        _uiState.update { it.copy(searchQuery = "", selectedTypeFilter = null) }
+    }
+
+    fun exitCollectionView() {
+        _uiState.update {
+            it.copy(
+                selectedFolderId = null,
+                isFavoritesTab = false,
+                isArchiveTab = false,
+                selectedItemIds = emptySet(),
+                isMultiSelectMode = false
+            )
+        }
+    }
 
     fun setSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
@@ -115,15 +140,20 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(selectedItemIds = emptySet(), isMultiSelectMode = false) }
     }
 
-    fun saveText(text: String) {
+    fun saveText(text: String, folderId: Long? = _uiState.value.selectedFolderId) {
         viewModelScope.launch {
-            repository.saveTextOrUrl(text, sourceApp = "Manual Entry")
+            repository.saveTextOrUrl(text, sourceApp = "Manual Entry", folderId = folderId)
         }
     }
 
-    fun saveUri(contentResolver: ContentResolver, uri: Uri, onResult: (SaveResult) -> Unit = {}) {
+    fun saveUri(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        folderId: Long? = _uiState.value.selectedFolderId,
+        onResult: (SaveResult) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val res = repository.saveUri(contentResolver, uri, sourceApp = "Import")
+            val res = repository.saveUri(contentResolver, uri, sourceApp = "Import", folderId = folderId)
             onResult(res)
         }
     }
@@ -165,21 +195,46 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.toggleArchive(item) }
     }
 
+    fun moveItemToFolder(itemId: Long, folderId: Long?) {
+        viewModelScope.launch {
+            repository.moveItemsToFolder(listOf(itemId), folderId)
+        }
+    }
+
     fun moveSelectedToFolder(folderId: Long?) {
         val selectedIds = _uiState.value.selectedItemIds.toList()
+        if (selectedIds.isEmpty()) return
         viewModelScope.launch {
             repository.moveItemsToFolder(selectedIds, folderId)
             clearSelection()
         }
     }
 
+    fun createFolderAndMoveItems(folderName: String, itemIds: List<Long>, onDone: (String) -> Unit = {}) {
+        val trimmed = folderName.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val newId = repository.createFolder(trimmed)
+            if (itemIds.isNotEmpty()) {
+                repository.moveItemsToFolder(itemIds, newId)
+            }
+            clearSelection()
+            onDone(trimmed)
+        }
+    }
+
     fun createFolder(name: String) {
         if (name.isBlank()) return
-        viewModelScope.launch { repository.createFolder(name) }
+        viewModelScope.launch { repository.createFolder(name.trim()) }
     }
 
     fun deleteFolder(folderId: Long) {
-        viewModelScope.launch { repository.deleteFolder(folderId) }
+        viewModelScope.launch {
+            repository.deleteFolder(folderId)
+            if (_uiState.value.selectedFolderId == folderId) {
+                exitCollectionView()
+            }
+        }
     }
 
     fun setAppTheme(theme: String) {

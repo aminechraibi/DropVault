@@ -35,6 +35,18 @@ class InboxRepository(
     fun searchItems(query: String, typeFilter: String?, archived: Boolean = false): Flow<List<InboxItem>> =
         inboxDao.searchItems(query, typeFilter, archived)
 
+    fun searchItemsInScope(
+        query: String,
+        typeFilter: String?,
+        archived: Boolean = false,
+        folderId: Long? = null,
+        onlyFavorites: Boolean = false
+    ): Flow<List<InboxItem>> =
+        inboxDao.searchItemsInScope(query, typeFilter, archived, folderId, onlyFavorites)
+
+    fun observeAllItemsIncludingArchived(): Flow<List<InboxItem>> =
+        inboxDao.observeAllItemsIncludingArchived()
+
     suspend fun getItemById(id: Long): InboxItem? = inboxDao.getItemById(id)
 
     suspend fun saveTextOrUrl(text: String, sourceApp: String = "", folderId: Long? = null, tags: String = ""): InboxItem {
@@ -77,7 +89,8 @@ class InboxRepository(
         uri: Uri,
         sourceApp: String = "",
         overrideMime: String? = null,
-        forceKeep: Boolean = false
+        forceKeep: Boolean = false,
+        folderId: Long? = null
     ): SaveResult {
         return try {
             val copyResult = fileStorageManager.copyUriToStorage(contentResolver, uri, overrideMime)
@@ -102,7 +115,8 @@ class InboxRepository(
                 originalFileName = copyResult.originalName,
                 fileSize = copyResult.size,
                 checksum = copyResult.checksum,
-                sourceApp = sourceApp
+                sourceApp = sourceApp,
+                folderId = folderId
             )
 
             val id = inboxDao.insertItem(item)
@@ -180,7 +194,10 @@ class InboxRepository(
     fun getAllFolders(): Flow<List<InboxFolder>> = inboxDao.getAllFolders()
     suspend fun createFolder(name: String, icon: String = "folder"): Long =
         inboxDao.insertFolder(InboxFolder(name = name, icon = icon))
-    suspend fun deleteFolder(folderId: Long) = inboxDao.deleteFolder(folderId)
+    suspend fun deleteFolder(folderId: Long) {
+        inboxDao.clearFolderFromItems(folderId)
+        inboxDao.deleteFolder(folderId)
+    }
 
     fun getAllTags(): Flow<List<InboxTag>> = inboxDao.getAllTags()
     suspend fun createTag(name: String): Long = inboxDao.insertTag(InboxTag(name = name))

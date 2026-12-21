@@ -73,6 +73,33 @@ interface InboxDao {
     @Query("SELECT SUM(fileSize) FROM inbox_items")
     fun getTotalInboxSize(): Flow<Long?>
 
+    @Query("""
+        SELECT * FROM inbox_items 
+        WHERE (title LIKE '%' || :query || '%' 
+           OR text LIKE '%' || :query || '%' 
+           OR url LIKE '%' || :query || '%' 
+           OR originalFileName LIKE '%' || :query || '%' 
+           OR tags LIKE '%' || :query || '%')
+          AND (:typeFilter IS NULL OR type = :typeFilter)
+          AND (:archived = archived)
+          AND (:folderId IS NULL OR folderId = :folderId)
+          AND (:onlyFavorites = 0 OR favorite = 1)
+        ORDER BY createdAt DESC
+    """)
+    fun searchItemsInScope(
+        query: String,
+        typeFilter: String?,
+        archived: Boolean = false,
+        folderId: Long? = null,
+        onlyFavorites: Boolean = false
+    ): Flow<List<InboxItem>>
+
+    @Query("SELECT * FROM inbox_items")
+    fun observeAllItemsIncludingArchived(): Flow<List<InboxItem>>
+
+    @Query("UPDATE inbox_items SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun clearFolderFromItems(folderId: Long)
+
     // Folders
     @Query("SELECT * FROM folders ORDER BY name ASC")
     fun getAllFolders(): Flow<List<InboxFolder>>

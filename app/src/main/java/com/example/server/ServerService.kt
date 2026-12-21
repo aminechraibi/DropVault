@@ -149,11 +149,11 @@ class ServerService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Local Inbox Web Access Active")
+            .setContentTitle("DropVault Web Access Active")
             .setContentText("http://$ip:$port | PIN: $pin")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentIntent(openIntent)
-            .addAction(R.mipmap.ic_launcher, "Stop Server", stopIntent)
+            .addAction(R.drawable.ic_launcher_monochrome, "Stop Server", stopIntent)
             .setOngoing(true)
             .build()
 

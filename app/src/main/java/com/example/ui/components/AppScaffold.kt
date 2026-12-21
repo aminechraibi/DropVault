@@ -23,6 +23,7 @@ fun AppScaffold(
     currentScreen: NavigationScreen,
     onNavigate: (NavigationScreen) -> Unit,
     title: String = currentScreen.title,
+    navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (paddingValues: androidx.compose.foundation.layout.PaddingValues) -> Unit
@@ -37,6 +38,7 @@ fun AppScaffold(
                         fontWeight = FontWeight.Bold
                     )
                 },
+                navigationIcon = navigationIcon,
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface

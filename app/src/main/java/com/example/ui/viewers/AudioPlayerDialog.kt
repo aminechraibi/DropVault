@@ -1,15 +1,20 @@
 package com.example.ui.viewers
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -17,13 +22,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.example.data.database.InboxItem
 import kotlinx.coroutines.delay
 import java.io.File
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioPlayerDialog(
     item: InboxItem,
     onDismiss: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onMoveToFolder: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val file = item.localFilePath?.let { File(it) }
@@ -33,7 +40,7 @@ fun AudioPlayerDialog(
     var duration by remember { mutableStateOf(1L) }
     var playbackSpeed by remember { mutableStateOf(1.0f) }
 
-    val exoPlayer = remember {
+    val exoPlayer = remember(file?.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
             if (file != null && file.exists()) {
                 setMediaItem(MediaItem.fromUri(file.absolutePath))
@@ -42,7 +49,7 @@ fun AudioPlayerDialog(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -61,9 +68,9 @@ fun AudioPlayerDialog(
         }
     }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(isPlaying, exoPlayer) {
         while (isPlaying) {
-            currentPosition = exoPlayer.currentPosition
+            currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
             delay(500)
         }
     }
@@ -80,16 +87,33 @@ fun AudioPlayerDialog(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = onMoveToFolder,
+                    modifier = Modifier.testTag("audio_viewer_move_button")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.DriveFileMove,
+                        contentDescription = "Move to Folder"
+                    )
+                }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = "Delete",
+                        tint = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
@@ -102,7 +126,7 @@ fun AudioPlayerDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Slider(
-                    value = currentPosition.toFloat(),
+                    value = currentPosition.toFloat().coerceIn(0f, duration.toFloat()),
                     onValueChange = {
                         currentPosition = it.toLong()
                         exoPlayer.seekTo(currentPosition)
@@ -130,9 +154,10 @@ fun AudioPlayerDialog(
                         onClick = {
                             val newPos = (exoPlayer.currentPosition - 10000).coerceAtLeast(0)
                             exoPlayer.seekTo(newPos)
+                            currentPosition = newPos
                         }
                     ) {
-                        Icon(Icons.Default.Replay10, contentDescription = "-10s")
+                        Icon(Icons.Default.Replay10, contentDescription = "Back 10 seconds")
                     }
 
                     FloatingActionButton(
@@ -151,9 +176,10 @@ fun AudioPlayerDialog(
                         onClick = {
                             val newPos = (exoPlayer.currentPosition + 10000).coerceAtMost(duration)
                             exoPlayer.seekTo(newPos)
+                            currentPosition = newPos
                         }
                     ) {
-                        Icon(Icons.Default.Forward10, contentDescription = "+10s")
+                        Icon(Icons.Default.Forward10, contentDescription = "Forward 10 seconds")
                     }
                 }
 
@@ -161,6 +187,9 @@ fun AudioPlayerDialog(
 
                 // Speed Selector
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -179,7 +208,10 @@ fun AudioPlayerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Close")
             }
         }
@@ -187,8 +219,8 @@ fun AudioPlayerDialog(
 }
 
 private fun formatTime(millis: Long): String {
-    val totalSeconds = millis / 1000
+    val totalSeconds = (millis.coerceAtLeast(0L)) / 1000
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
-    return String.format("%02d:%02d", minutes, seconds)
+    return String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }
