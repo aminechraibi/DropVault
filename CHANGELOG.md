@@ -3,6 +3,19 @@
 All notable changes to DropVault will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-22
+
+### Added
+- Copy notes, links, and **images** to the Android clipboard from item cards (overflow menu) and the Image Viewer toolbar (`FileProvider` content URI for pasting into apps like WhatsApp and Telegram).
+- Enabled partial text selection and copying directly inside the Text/URL viewer dialog.
+
+## [1.3.0] - 2026-12-22
+
+### Added
+- Browse and create folders directly inside the local web server, with live item counts and folder-scoped search, filtering, notes, links, and file uploads.
+- Added a **Chat** view inside the web server (toggle between **Cards** and **Chat**) to exchange notes, links, images, audio, video, and files chronologically inside any folder or the main Inbox, complete with an inline composer, file attachment button, and move-to-folder action.
+- Added `GET/POST /api/folders` and `POST /api/items/{id}/move` endpoints with the same PIN/session/CSRF protections as existing routes.
+
 ## [1.2.0] - 2026-12-22
 
 ### Added

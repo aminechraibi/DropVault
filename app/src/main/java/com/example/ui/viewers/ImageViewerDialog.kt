@@ -24,6 +24,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.database.InboxItem
+import com.example.share.ClipboardHelper
 import com.example.share.ShareHelper
 import java.io.File
 
@@ -93,6 +94,18 @@ fun ImageViewerDialog(
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(
+                            onClick = { ClipboardHelper.copyItem(context, item) },
+                            colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.55f)),
+                            modifier = Modifier.testTag("image_viewer_copy_button")
+                        ) {
+                            Icon(
+                                Icons.Default.ContentCopy,
+                                contentDescription = "Copy Image",
+                                tint = Color.White
+                            )
+                        }
+
                         IconButton(
                             onClick = onMoveToFolder,
                             colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.55f)),

@@ -132,7 +132,8 @@ class InboxRepository(
         inputStream: InputStream,
         fileName: String,
         mimeType: String,
-        sourceApp: String = "Web Access"
+        sourceApp: String = "Web Access",
+        folderId: Long? = null
     ): SaveResult {
         return try {
             val copyResult = fileStorageManager.saveInputStream(inputStream, fileName, mimeType)
@@ -151,7 +152,8 @@ class InboxRepository(
                 originalFileName = copyResult.originalName,
                 fileSize = copyResult.size,
                 checksum = copyResult.checksum,
-                sourceApp = sourceApp
+                sourceApp = sourceApp,
+                folderId = folderId
             )
 
             val id = inboxDao.insertItem(item)

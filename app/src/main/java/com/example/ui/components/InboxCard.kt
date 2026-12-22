@@ -40,6 +40,7 @@ fun InboxCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onCopy: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onToggleArchive: (() -> Unit)? = null,
@@ -151,7 +152,7 @@ fun InboxCard(
                             )
                         }
 
-                        if (onShare != null || onMoveToFolder != null || onToggleArchive != null || onDelete != null) {
+                        if (onCopy != null || onShare != null || onMoveToFolder != null || onToggleArchive != null || onDelete != null) {
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
                                     Icon(
@@ -165,6 +166,18 @@ fun InboxCard(
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
+                                    if (onCopy != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (item.type == ItemType.IMAGE) "Copy Image" else "Copy") },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.ContentCopy, contentDescription = null)
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onCopy()
+                                            }
+                                        )
+                                    }
                                     if (onShare != null) {
                                         DropdownMenuItem(
                                             text = { Text("Share") },

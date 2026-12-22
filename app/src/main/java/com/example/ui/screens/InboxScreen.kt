@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.database.InboxItem
 import com.example.data.database.ItemType
+import com.example.share.ClipboardHelper
 import com.example.share.ShareHelper
 import com.example.ui.InboxViewModel
 import com.example.ui.components.InboxCard
@@ -414,6 +415,11 @@ fun InboxScreen(
                             },
                             onToggleFavorite = {
                                 viewModel.toggleFavorite(item)
+                            },
+                            onCopy = if (ClipboardHelper.canCopyItem(item)) {
+                                { ClipboardHelper.copyItem(context, item) }
+                            } else {
+                                null
                             },
                             onShare = {
                                 ShareHelper.shareItem(context, item)

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.localinbox.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.2.0"
+    versionCode = 6
+    versionName = "1.3.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -90,7 +90,45 @@ object WebAssets {
         .item-type { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--primary-soft); color: var(--primary-ink); display: inline-block; letter-spacing: 0.3px; }
         .item-title { font-size: 15px; font-weight: 600; line-height: 1.35; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
         .item-meta { font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .item-actions { display: flex; gap: 6px; }
+        .item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .item-badge-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        .folder-badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: var(--surface-alt); color: var(--text-muted); border: 1px solid var(--border); }
+
+        .folders-bar { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 0 12px; margin-bottom: 8px; }
+        .folder-pill { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+        .folder-pill.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-ink); }
+        .folder-count { font-size: 11px; opacity: 0.75; padding: 1px 6px; border-radius: 999px; background: var(--surface-alt); }
+        .folder-pill.active .folder-count { background: var(--surface); color: var(--primary-ink); opacity: 1; }
+
+        .view-toggle { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+        .view-btn { background: transparent; border: none; color: var(--text-muted); padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .view-btn.active { background: var(--primary); color: #042f2e; }
+        @media (prefers-color-scheme: light) { .view-btn.active { color: #ffffff; } }
+
+        .chat-shell { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; flex-direction: column; height: min(70vh, 660px); min-height: 420px; }
+        .chat-shell.active { display: flex; }
+        .chat-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--surface-alt); }
+        .chat-header-title { font-size: 14px; font-weight: 700; }
+        .chat-header-sub { font-size: 12px; color: var(--text-muted); }
+        .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+        .chat-row { display: flex; flex-direction: column; max-width: min(82%, 560px); }
+        .chat-row.from-web { align-self: flex-end; align-items: flex-end; }
+        .chat-row.from-device { align-self: flex-start; align-items: flex-start; }
+        .chat-bubble { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 13px; width: fit-content; max-width: 100%; word-break: break-word; }
+        .chat-row.from-web .chat-bubble { background: var(--primary-soft); border-color: var(--primary); border-bottom-right-radius: 4px; }
+        .chat-row.from-device .chat-bubble { border-bottom-left-radius: 4px; }
+        .chat-source { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; font-weight: 600; }
+        .chat-text { font-size: 14px; line-height: 1.45; white-space: pre-wrap; color: var(--text); }
+        .chat-meta { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--text-muted); margin-top: 4px; flex-wrap: wrap; }
+        .chat-link-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 11px; text-decoration: underline; padding: 0; }
+        .chat-link-btn.danger { color: var(--danger); }
+        .chat-composer { border-top: 1px solid var(--border); padding: 10px 12px; background: var(--surface); display: flex; gap: 8px; align-items: flex-end; }
+        .chat-composer textarea { flex: 1; resize: none; min-height: 40px; max-height: 120px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); font-size: 14px; line-height: 1.35; }
+        .chat-empty { margin: auto; text-align: center; color: var(--text-muted); font-size: 14px; padding: 24px; }
+
+        .move-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; margin: 10px 0 14px; }
+        .move-option { width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+        .move-option:hover { border-color: var(--primary); background: var(--primary-soft); }
 
         .preview-media { width: 100%; max-height: 200px; object-fit: cover; border-radius: 10px; margin-top: 8px; background: var(--surface-alt); }
         audio, video { width: 100%; border-radius: 10px; margin-top: 8px; }
@@ -160,8 +198,10 @@ object WebAssets {
             </div>
         </div>
 
+        <div class="folders-bar" id="foldersBar" aria-label="Folders"></div>
+
         <div class="dropzone" id="dropzone" onclick="document.getElementById('uploadInput').click()">
-            <h3 style="font-size: 16px; margin-bottom: 4px;">Drop files here or click to upload</h3>
+            <h3 style="font-size: 16px; margin-bottom: 4px;" id="dropzoneTitle">Drop files here or click to upload</h3>
             <p style="color: var(--text-muted); font-size: 13px;">Images, audio, video, PDFs, documents, and general files</p>
             <input type="file" id="uploadInput" multiple onchange="handleFileUpload(this.files)" />
         </div>
@@ -170,7 +210,11 @@ object WebAssets {
             <div class="search-box">
                 <input type="text" id="searchInput" placeholder="Search notes, links, and files..." oninput="debouncedFetch()" />
             </div>
-            <div style="display: flex; gap: 8px;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <div class="view-toggle" role="group" aria-label="View mode">
+                    <button class="view-btn active" id="cardsViewBtn" onclick="setViewMode('cards')">Cards</button>
+                    <button class="view-btn" id="chatViewBtn" onclick="setViewMode('chat')">Chat</button>
+                </div>
                 <button class="btn" onclick="openNoteModal()">+ Note</button>
                 <button class="btn btn-outline" onclick="openUrlModal()">+ Link</button>
             </div>
@@ -188,6 +232,22 @@ object WebAssets {
         </div>
 
         <div class="items-grid" id="itemsGrid"></div>
+
+        <section class="chat-shell" id="chatShell" aria-label="Folder chat">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-header-title" id="chatFolderTitle">All Items</div>
+                    <div class="chat-header-sub" id="chatFolderSub">Send notes, links, or files between browser and phone</div>
+                </div>
+                <span class="folder-badge" id="chatCountBadge">0 messages</span>
+            </div>
+            <div class="chat-messages" id="chatMessages"></div>
+            <div class="chat-composer">
+                <button class="btn btn-outline btn-sm" type="button" title="Attach files" onclick="document.getElementById('uploadInput').click()" style="min-height: 40px;">Attach</button>
+                <textarea id="chatInput" rows="1" placeholder="Type a message or paste a link... (Enter to send)"></textarea>
+                <button class="btn" type="button" id="chatSendBtn" onclick="sendChatMessage()" style="min-height: 40px;">Send</button>
+            </div>
+        </section>
     </div>
 
     <!-- Note Modal -->
@@ -214,10 +274,39 @@ object WebAssets {
         </div>
     </div>
 
+    <!-- New Folder Modal -->
+    <div class="modal" id="folderModal" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
+        <div class="modal-content">
+            <h3 id="folderModalTitle">Create Folder</h3>
+            <input type="text" id="folderNameInput" maxlength="100" placeholder="Folder name (e.g. Work, Receipts)" />
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button class="btn btn-outline" onclick="closeModal('folderModal')">Cancel</button>
+                <button class="btn" onclick="submitFolder()">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Move Item Modal -->
+    <div class="modal" id="moveModal" role="dialog" aria-modal="true" aria-labelledby="moveModalTitle">
+        <div class="modal-content">
+            <h3 id="moveModalTitle">Move to Folder</h3>
+            <div class="move-list" id="moveOptions"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button class="btn btn-outline" onclick="closeModal('moveModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
         let currentFilter = '';
+        let currentFolder = 'all'; // 'all' | 'none' | '<folderId>'
+        let currentViewMode = localStorage.getItem('dropvault_view_mode') === 'chat' ? 'chat' : 'cards';
+        let foldersState = [];
+        let folderCounts = { total: 0, unfiled: 0 };
+        let lastItems = [];
+        let moveTargetItemId = null;
         let authToken = localStorage.getItem('inbox_token') || '';
         let autoRefreshTimer = null;
         let searchTimer = null;
@@ -231,11 +320,21 @@ object WebAssets {
             document.getElementById('urlContent').addEventListener('keydown', e => {
                 if (e.key === 'Enter') submitUrl();
             });
+            document.getElementById('folderNameInput').addEventListener('keydown', e => {
+                if (e.key === 'Enter') submitFolder();
+            });
+            document.getElementById('chatInput').addEventListener('keydown', e => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendChatMessage();
+                }
+            });
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && autoRefreshTimer && authToken) {
                     refreshAll(false);
                 }
             });
+            applyViewModeUI();
             if (authToken) {
                 checkAuthAndLoad();
             }
@@ -326,7 +425,7 @@ object WebAssets {
             btn.disabled = true;
             icon.classList.add('spin');
             try {
-                const ok = await Promise.all([loadStats(), fetchItems()]);
+                const ok = await Promise.all([loadStats(), loadFolders(), fetchItems()]);
                 const now = new Date();
                 document.getElementById('lastSyncText').textContent = 'Updated ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 if (notify && ok.every(Boolean)) showToast('Inbox refreshed');
@@ -383,16 +482,107 @@ object WebAssets {
             }
         }
 
-        function debouncedFetch() {
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(() => fetchItems(), 180);
+        function activeFolderName() {
+            if (currentFolder === 'all') return 'All Items';
+            if (currentFolder === 'none') return 'Inbox (Unfiled)';
+            const found = foldersState.find(f => String(f.id) === String(currentFolder));
+            return found ? found.name : 'Folder';
         }
 
-        async function fetchItems() {
+        function folderNameById(id) {
+            if (id === null || id === undefined) return '';
+            const found = foldersState.find(f => String(f.id) === String(id));
+            return found ? found.name : '';
+        }
+
+        function activeFolderPayloadValue() {
+            return (currentFolder === 'all' || currentFolder === 'none') ? null : Number(currentFolder);
+        }
+
+        async function loadFolders() {
+            try {
+                const res = await apiFetch('/api/folders');
+                if (res.status === 401) {
+                    await logout();
+                    return false;
+                }
+                if (!res.ok) return false;
+                const data = await res.json();
+                foldersState = data.folders || [];
+                folderCounts = { total: data.totalCount || 0, unfiled: data.unfiledCount || 0 };
+                if (currentFolder !== 'all' && currentFolder !== 'none' && !foldersState.some(f => String(f.id) === String(currentFolder))) {
+                    currentFolder = 'all';
+                }
+                renderFoldersBar();
+                updateFolderContextHeaders();
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        function renderFoldersBar() {
+            const bar = document.getElementById('foldersBar');
+            const pills = [
+                `<button class="folder-pill ${'$'}{currentFolder === 'all' ? 'active' : ''}" onclick="selectFolder('all')">All Items <span class="folder-count">${'$'}{folderCounts.total}</span></button>`,
+                `<button class="folder-pill ${'$'}{currentFolder === 'none' ? 'active' : ''}" onclick="selectFolder('none')">Inbox <span class="folder-count">${'$'}{folderCounts.unfiled}</span></button>`
+            ];
+            foldersState.forEach(f => {
+                const active = String(currentFolder) === String(f.id) ? 'active' : '';
+                pills.push(`<button class="folder-pill ${'$'}{active}" onclick="selectFolder('${'$'}{Number(f.id)}')">${'$'}{escapeHtml(f.name)} <span class="folder-count">${'$'}{Number(f.count || 0)}</span></button>`);
+            });
+            pills.push(`<button class="folder-pill" onclick="openFolderModal()">+ Folder</button>`);
+            bar.innerHTML = pills.join('');
+        }
+
+        function updateFolderContextHeaders() {
+            const name = activeFolderName();
+            const isScoped = currentFolder !== 'all' && currentFolder !== 'none';
+            document.getElementById('dropzoneTitle').textContent = isScoped
+                ? `Drop files here to upload into ${'$'}{name}`
+                : 'Drop files here or click to upload';
+            document.getElementById('chatFolderTitle').textContent = name;
+            document.getElementById('chatFolderSub').textContent = isScoped
+                ? `Folder chat — new messages & files save directly into ${'$'}{name}`
+                : 'Send notes, links, or files between browser and phone';
+            document.getElementById('noteModalTitle').textContent = isScoped ? `Add Note to ${'$'}{name}` : 'Add New Note';
+            document.getElementById('urlModalTitle').textContent = isScoped ? `Add Link to ${'$'}{name}` : 'Add Link';
+        }
+
+        function selectFolder(folderKey) {
+            currentFolder = folderKey;
+            renderFoldersBar();
+            updateFolderContextHeaders();
+            fetchItems(true);
+        }
+
+        function setViewMode(mode) {
+            currentViewMode = mode === 'chat' ? 'chat' : 'cards';
+            localStorage.setItem('dropvault_view_mode', currentViewMode);
+            applyViewModeUI();
+            renderCurrentView(lastItems, true);
+        }
+
+        function applyViewModeUI() {
+            const isChat = currentViewMode === 'chat';
+            document.getElementById('cardsViewBtn').classList.toggle('active', !isChat);
+            document.getElementById('chatViewBtn').classList.toggle('active', isChat);
+            document.getElementById('itemsGrid').style.display = isChat ? 'none' : 'grid';
+            document.getElementById('dropzone').style.display = isChat ? 'none' : 'block';
+            document.getElementById('chatShell').classList.toggle('active', isChat);
+        }
+
+        function debouncedFetch() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => fetchItems(false), 180);
+        }
+
+        async function fetchItems(forceScrollBottom = false) {
             try {
                 const q = document.getElementById('searchInput').value;
                 let url = `/api/items?q=${'$'}{encodeURIComponent(q)}`;
                 if (currentFilter) url += `&type=${'$'}{encodeURIComponent(currentFilter)}`;
+                if (currentFolder && currentFolder !== 'all') url += `&folderId=${'$'}{encodeURIComponent(currentFolder)}`;
 
                 const res = await apiFetch(url);
                 if (res.status === 401) {
@@ -401,8 +591,9 @@ object WebAssets {
                 }
                 if (!res.ok) return false;
                 const items = await res.json();
+                lastItems = items;
                 document.getElementById('itemCountText').textContent = items.length;
-                renderItems(items);
+                renderCurrentView(items, forceScrollBottom);
                 return true;
             } catch (_) {
                 showToast('Failed to refresh items');
@@ -410,39 +601,53 @@ object WebAssets {
             }
         }
 
+        function renderCurrentView(items, forceScrollBottom) {
+            if (currentViewMode === 'chat') {
+                renderChat(items, forceScrollBottom);
+            } else {
+                renderItems(items);
+            }
+        }
+
         function setFilter(type, el) {
             currentFilter = type;
             document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
             el.classList.add('active');
-            fetchItems();
+            fetchItems(false);
+        }
+
+        function buildItemBodyHtml(item) {
+            const safeTitle = escapeHtml(item.title);
+            if (item.hasFile && item.type === 'IMAGE') {
+                return `<img src="${'$'}{fileUrl(item.id, false)}" class="preview-media" alt="${'$'}{safeTitle}" loading="lazy" />`;
+            } else if (item.hasFile && item.type === 'AUDIO') {
+                return `<audio controls preload="none" src="${'$'}{fileUrl(item.id, false)}"></audio>`;
+            } else if (item.hasFile && item.type === 'VIDEO') {
+                return `<video controls preload="metadata" src="${'$'}{fileUrl(item.id, false)}"></video>`;
+            } else if (item.type === 'TEXT') {
+                return `<p class="chat-text" style="margin-top: 4px;">${'$'}{escapeHtml(item.text)}</p>`;
+            } else if (item.type === 'URL') {
+                const href = safeHttpUrl(item.url);
+                return href
+                    ? `<a href="${'$'}{escapeHtml(href)}" target="_blank" rel="noopener noreferrer" style="color: var(--primary); word-break: break-all; display: inline-block; margin-top: 4px; font-size: 14px;">${'$'}{escapeHtml(href)}</a>`
+                    : `<span style="color: var(--text-muted); font-size: 13px;">${'$'}{escapeHtml(item.url)}</span>`;
+            }
+            return '';
         }
 
         function renderItems(items) {
             const grid = document.getElementById('itemsGrid');
             if (!items || items.length === 0) {
-                grid.innerHTML = `<div class="empty-state">No matching items in inbox</div>`;
+                grid.innerHTML = `<div class="empty-state">No matching items in ${'$'}{escapeHtml(activeFolderName())}</div>`;
                 return;
             }
 
             grid.innerHTML = items.map(item => {
                 const safeTitle = escapeHtml(item.title);
-                let contentHtml = '';
-                if (item.hasFile && item.type === 'IMAGE') {
-                    contentHtml = `<img src="${'$'}{fileUrl(item.id, false)}" class="preview-media" alt="${'$'}{safeTitle}" loading="lazy" />`;
-                } else if (item.hasFile && item.type === 'AUDIO') {
-                    contentHtml = `<audio controls preload="none" src="${'$'}{fileUrl(item.id, false)}"></audio>`;
-                } else if (item.hasFile && item.type === 'VIDEO') {
-                    contentHtml = `<video controls preload="metadata" src="${'$'}{fileUrl(item.id, false)}"></video>`;
-                } else if (item.type === 'TEXT') {
-                    contentHtml = `<p style="font-size: 14px; color: var(--text-muted); line-height: 1.45; margin-top: 6px; white-space: pre-wrap; word-break: break-word;">${'$'}{escapeHtml(item.text)}</p>`;
-                } else if (item.type === 'URL') {
-                    const href = safeHttpUrl(item.url);
-                    contentHtml = href
-                        ? `<a href="${'$'}{escapeHtml(href)}" target="_blank" rel="noopener noreferrer" style="color: var(--primary); word-break: break-all; display: inline-block; margin-top: 6px; font-size: 14px;">${'$'}{escapeHtml(href)}</a>`
-                        : `<span style="color: var(--text-muted); font-size: 13px;">${'$'}{escapeHtml(item.url)}</span>`;
-                }
-
+                const contentHtml = buildItemBodyHtml(item);
                 const sizeLabel = item.fileSize > 0 ? ' • ' + formatBytes(item.fileSize) : '';
+                const fName = currentFolder === 'all' ? folderNameById(item.folderId) : '';
+                const folderBadge = fName ? `<span class="folder-badge">${'$'}{escapeHtml(fName)}</span>` : '';
                 const downloadBtn = item.hasFile
                     ? `<a class="btn btn-outline btn-sm" href="${'$'}{fileUrl(item.id, true)}" download>Download</a>`
                     : '';
@@ -450,7 +655,10 @@ object WebAssets {
                 return `
                     <article class="item-card">
                         <div>
-                            <span class="item-type">${'$'}{escapeHtml(item.type)}</span>
+                            <div class="item-badge-row">
+                                <span class="item-type">${'$'}{escapeHtml(item.type)}</span>
+                                ${'$'}{folderBadge}
+                            </div>
                             <div class="item-title">${'$'}{safeTitle}</div>
                             ${'$'}{contentHtml}
                         </div>
@@ -458,6 +666,7 @@ object WebAssets {
                             <span>${'$'}{formatDate(item.createdAt)}${'$'}{sizeLabel}</span>
                             <div class="item-actions">
                                 ${'$'}{downloadBtn}
+                                <button class="btn btn-outline btn-sm" onclick="openMoveModal(${'$'}{Number(item.id)})">Move</button>
                                 <button class="btn btn-danger btn-sm" onclick="deleteItem(${'$'}{Number(item.id)})">Delete</button>
                             </div>
                         </div>
@@ -466,14 +675,98 @@ object WebAssets {
             }).join('');
         }
 
+        function renderChat(items, forceScrollBottom) {
+            const container = document.getElementById('chatMessages');
+            const badge = document.getElementById('chatCountBadge');
+            const total = items ? items.length : 0;
+            badge.textContent = total === 1 ? '1 message' : `${'$'}{total} messages`;
+
+            const nearBottom = (container.scrollHeight - container.scrollTop - container.clientHeight) < 80;
+            if (!items || items.length === 0) {
+                container.innerHTML = `<div class="chat-empty">No messages in ${'$'}{escapeHtml(activeFolderName())} yet. Type below or attach a file to start chatting.</div>`;
+                return;
+            }
+
+            // Show oldest first at top and newest at bottom like a chat thread
+            const ordered = items.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            container.innerHTML = ordered.map(item => {
+                const src = String(item.sourceApp || '');
+                const fromWeb = src === 'Web Access' || src === 'Web Upload';
+                const rowClass = fromWeb ? 'from-web' : 'from-device';
+                const senderLabel = fromWeb ? 'Browser' : (src || 'Phone');
+                const fName = currentFolder === 'all' ? folderNameById(item.folderId) : '';
+                const folderTag = fName ? ` • ${'$'}{escapeHtml(fName)}` : '';
+                const sizeLabel = item.fileSize > 0 ? ' • ' + formatBytes(item.fileSize) : '';
+                const showTitle = item.type !== 'TEXT' && item.type !== 'URL';
+                const bodyHtml = buildItemBodyHtml(item);
+                const downloadLink = item.hasFile
+                    ? `<a class="chat-link-btn" href="${'$'}{fileUrl(item.id, true)}" download>Download</a>`
+                    : '';
+
+                return `
+                    <div class="chat-row ${'$'}{rowClass}">
+                        <div class="chat-source">${'$'}{escapeHtml(senderLabel)}${'$'}{folderTag}</div>
+                        <div class="chat-bubble">
+                            ${'$'}{showTitle ? `<div style="font-weight: 600; font-size: 14px; margin-bottom: 2px;">${'$'}{escapeHtml(item.title)}</div>` : ''}
+                            ${'$'}{bodyHtml}
+                            <div class="chat-meta">
+                                <span>${'$'}{formatDate(item.createdAt)}${'$'}{sizeLabel}</span>
+                                ${'$'}{downloadLink}
+                                <button class="chat-link-btn" onclick="openMoveModal(${'$'}{Number(item.id)})">Move</button>
+                                <button class="chat-link-btn danger" onclick="deleteItem(${'$'}{Number(item.id)})">Delete</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (forceScrollBottom || nearBottom) {
+                container.scrollTop = container.scrollHeight;
+            }
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text) return;
+            const btn = document.getElementById('chatSendBtn');
+            btn.disabled = true;
+            try {
+                const isUrl = /^https?:\/\/\S+$/i.test(text);
+                const endpoint = isUrl ? '/api/items/url' : '/api/items/text';
+                const payload = isUrl
+                    ? { url: text, folderId: activeFolderPayloadValue() }
+                    : { text: text, folderId: activeFolderPayloadValue() };
+                const res = await apiFetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    input.value = '';
+                    await Promise.all([loadFolders(), fetchItems(true)]);
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.error || 'Could not send message');
+                }
+            } catch (_) {
+                showToast('Network error while sending');
+            } finally {
+                btn.disabled = false;
+                input.focus();
+            }
+        }
+
         async function handleFileUpload(files) {
             if (!files || files.length === 0) return;
+            const fid = activeFolderPayloadValue();
+            const uploadUrl = fid ? `/api/upload?folderId=${'$'}{encodeURIComponent(fid)}` : '/api/upload';
             let count = 0;
             for (const file of files) {
                 const formData = new FormData();
                 formData.append('file', file);
                 try {
-                    const res = await apiFetch('/api/upload', { method: 'POST', body: formData });
+                    const res = await apiFetch(uploadUrl, { method: 'POST', body: formData });
                     if (res.ok) count++;
                 } catch (_) {}
             }
@@ -505,7 +798,62 @@ object WebAssets {
             document.getElementById('urlModal').classList.add('active');
             setTimeout(() => document.getElementById('urlContent').focus(), 50);
         }
+        function openFolderModal() {
+            document.getElementById('folderModal').classList.add('active');
+            setTimeout(() => document.getElementById('folderNameInput').focus(), 50);
+        }
+        function openMoveModal(itemId) {
+            moveTargetItemId = itemId;
+            const item = lastItems.find(i => Number(i.id) === Number(itemId));
+            const curFid = item ? item.folderId : null;
+            const opts = [`<button class="move-option" onclick="submitMove(null)"><span>Inbox (No Folder)</span><span>${'$'}{curFid == null ? 'Current' : ''}</span></button>`];
+            foldersState.forEach(f => {
+                const isCur = curFid != null && String(curFid) === String(f.id);
+                opts.push(`<button class="move-option" onclick="submitMove(${'$'}{Number(f.id)})"><span>${'$'}{escapeHtml(f.name)}</span><span>${'$'}{isCur ? 'Current' : ''}</span></button>`);
+            });
+            document.getElementById('moveOptions').innerHTML = opts.join('');
+            document.getElementById('moveModal').classList.add('active');
+        }
         function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+        async function submitFolder() {
+            const name = document.getElementById('folderNameInput').value.trim();
+            if (!name) return;
+            const res = await apiFetch('/api/folders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            if (res.ok) {
+                const created = await res.json();
+                closeModal('folderModal');
+                document.getElementById('folderNameInput').value = '';
+                currentFolder = String(created.id);
+                showToast(`Created folder "${'$'}{created.name}"`);
+                await Promise.all([loadFolders(), fetchItems(true)]);
+            } else {
+                const err = await res.json().catch(() => ({}));
+                showToast(err.error || 'Could not create folder');
+            }
+        }
+
+        async function submitMove(folderId) {
+            if (!moveTargetItemId) return;
+            const res = await apiFetch(`/api/items/${'$'}{moveTargetItemId}/move`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ folderId: folderId })
+            });
+            if (res.ok) {
+                closeModal('moveModal');
+                showToast(folderId ? `Moved to ${'$'}{folderNameById(folderId) || 'folder'}` : 'Moved to Inbox');
+                moveTargetItemId = null;
+                await Promise.all([loadFolders(), fetchItems(false)]);
+            } else {
+                const err = await res.json().catch(() => ({}));
+                showToast(err.error || 'Could not move item');
+            }
+        }
 
         async function submitNote() {
             const text = document.getElementById('noteContent').value.trim();
@@ -513,7 +861,7 @@ object WebAssets {
             const res = await apiFetch('/api/items/text', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({text})
+                body: JSON.stringify({ text, folderId: activeFolderPayloadValue() })
             });
             if (res.ok) {
                 closeModal('noteModal');
@@ -531,7 +879,7 @@ object WebAssets {
             const res = await apiFetch('/api/items/url', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({url})
+                body: JSON.stringify({ url, folderId: activeFolderPayloadValue() })
             });
             if (res.ok) {
                 closeModal('urlModal');

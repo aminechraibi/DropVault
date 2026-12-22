@@ -105,10 +105,13 @@ class LocalHttpServer(
                 uri == "/api/status" -> jsonResponse(JSONObject().put("status", "running"))
                 uri == "/api/device" -> handleDevice()
                 uri == "/api/storage" -> handleStorage()
+                uri == "/api/folders" && method == Method.GET -> handleGetFolders()
+                uri == "/api/folders" && method == Method.POST -> handleCreateFolder(session)
                 uri == "/api/items" && method == Method.GET -> handleGetItems(session)
                 uri.startsWith("/api/files/") && method == Method.GET -> handleServeFile(session, uri)
                 uri == "/api/items/text" && method == Method.POST -> handleCreateText(session)
                 uri == "/api/items/url" && method == Method.POST -> handleCreateUrl(session)
+                uri.startsWith("/api/items/") && uri.endsWith("/move") && method == Method.POST -> handleMoveItem(session, uri)
                 uri == "/api/upload" && method == Method.POST -> handleUpload(session)
                 uri.startsWith("/api/items/") && method == Method.DELETE -> handleDeleteItem(uri)
                 else -> jsonResponse(JSONObject().put("error", "Not Found"), Response.Status.NOT_FOUND)
@@ -171,16 +174,80 @@ class LocalHttpServer(
         return jsonResponse(json)
     }
 
+    private fun handleGetFolders(): Response {
+        val (folders, allItems) = runBlocking {
+            val f = repository.getAllFolders().first()
+            val items = repository.getAllItems().first()
+            f to items
+        }
+        val countsByFolder = allItems.groupingBy { it.folderId }.eachCount()
+        val unfiledCount = countsByFolder[null] ?: 0
+        val foldersArr = JSONArray()
+        folders.forEach { folder ->
+            foldersArr.put(
+                JSONObject()
+                    .put("id", folder.id)
+                    .put("name", folder.name)
+                    .put("icon", folder.icon)
+                    .put("count", countsByFolder[folder.id] ?: 0)
+                    .put("createdAt", folder.createdAt)
+            )
+        }
+        return jsonResponse(
+            JSONObject()
+                .put("folders", foldersArr)
+                .put("totalCount", allItems.size)
+                .put("unfiledCount", unfiledCount)
+        )
+    }
+
+    private fun handleCreateFolder(session: IHTTPSession): Response {
+        val body = parseJsonBody(session)
+        val name = body.optString("name").trim().take(100)
+        if (name.isEmpty()) {
+            return jsonResponse(JSONObject().put("error", "Folder name cannot be empty"), Response.Status.BAD_REQUEST)
+        }
+        val existingFolders = runBlocking { repository.getAllFolders().first() }
+        val duplicate = existingFolders.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (duplicate != null) {
+            return jsonResponse(JSONObject().put("error", "Folder already exists"), Response.Status.CONFLICT)
+        }
+        val id = runBlocking { repository.createFolder(name) }
+        return jsonResponse(
+            JSONObject()
+                .put("id", id)
+                .put("name", name)
+                .put("icon", "folder")
+                .put("count", 0)
+                .put("createdAt", System.currentTimeMillis())
+        )
+    }
+
     private fun handleGetItems(session: IHTTPSession): Response {
         val query = getQueryParam(session, "q") ?: ""
         val typeFilter = getQueryParam(session, "type")?.takeIf { it.isNotBlank() }
+        val folderParam = getQueryParam(session, "folderId")?.trim().orEmpty()
+        val onlyUnfiled = folderParam.equals("none", ignoreCase = true)
+        val folderId = if (!onlyUnfiled && folderParam.isNotEmpty() && !folderParam.equals("all", ignoreCase = true)) {
+            folderParam.toLongOrNull()
+                ?: return jsonResponse(JSONObject().put("error", "Invalid folderId"), Response.Status.BAD_REQUEST)
+        } else {
+            null
+        }
 
         val items = runBlocking {
-            if (query.isNotBlank() || typeFilter != null) {
-                repository.searchItems(query, typeFilter).first()
+            val base = if (query.isNotBlank() || typeFilter != null || folderId != null) {
+                repository.searchItemsInScope(
+                    query = query,
+                    typeFilter = typeFilter,
+                    archived = false,
+                    folderId = folderId,
+                    onlyFavorites = false
+                ).first()
             } else {
                 repository.getAllItems().first()
             }
+            if (onlyUnfiled) base.filter { it.folderId == null } else base
         }
 
         val jsonArray = JSONArray()
@@ -271,14 +338,29 @@ class LocalHttpServer(
         }
     }
 
+    private fun resolveValidFolderId(rawId: Long?): Long? {
+        if (rawId == null || rawId <= 0L) return null
+        val exists = runBlocking { repository.getAllFolders().first().any { it.id == rawId } }
+        return if (exists) rawId else null
+    }
+
+    private fun parseOptionalFolderIdFromBody(body: JSONObject): Long? {
+        if (!body.has("folderId") || body.isNull("folderId")) return null
+        val raw = body.optString("folderId").trim()
+        if (raw.isEmpty() || raw.equals("none", ignoreCase = true) || raw.equals("all", ignoreCase = true)) {
+            return null
+        }
+        return resolveValidFolderId(raw.toLongOrNull())
+    }
+
     private fun handleCreateText(session: IHTTPSession): Response {
         val body = parseJsonBody(session)
         val text = body.optString("text")
         if (text.isBlank()) {
             return jsonResponse(JSONObject().put("error", "Empty text"), Response.Status.BAD_REQUEST)
         }
-
-        val item = runBlocking { repository.saveTextOrUrl(text, sourceApp = "Web Access") }
+        val folderId = parseOptionalFolderIdFromBody(body)
+        val item = runBlocking { repository.saveTextOrUrl(text, sourceApp = "Web Access", folderId = folderId) }
         return jsonResponse(itemToJson(item))
     }
 
@@ -288,12 +370,49 @@ class LocalHttpServer(
         if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
             return jsonResponse(JSONObject().put("error", "Enter a valid http:// or https:// URL"), Response.Status.BAD_REQUEST)
         }
-
-        val item = runBlocking { repository.saveTextOrUrl(url, sourceApp = "Web Access") }
+        val folderId = parseOptionalFolderIdFromBody(body)
+        val item = runBlocking { repository.saveTextOrUrl(url, sourceApp = "Web Access", folderId = folderId) }
         return jsonResponse(itemToJson(item))
     }
 
+    private fun handleMoveItem(session: IHTTPSession, uri: String): Response {
+        val idStr = uri.removePrefix("/api/items/").removeSuffix("/move").split("?")[0]
+        val id = idStr.toLongOrNull()
+            ?: return jsonResponse(JSONObject().put("error", "Invalid item ID"), Response.Status.BAD_REQUEST)
+        val item = runBlocking { repository.getItemById(id) }
+            ?: return jsonResponse(JSONObject().put("error", "Item not found"), Response.Status.NOT_FOUND)
+        val body = parseJsonBody(session)
+        val rawFolder = if (!body.has("folderId") || body.isNull("folderId")) {
+            null
+        } else {
+            val s = body.optString("folderId").trim()
+            if (s.isEmpty() || s.equals("none", ignoreCase = true) || s.equals("all", ignoreCase = true)) {
+                null
+            } else {
+                val parsed = s.toLongOrNull()
+                    ?: return jsonResponse(JSONObject().put("error", "Invalid folderId"), Response.Status.BAD_REQUEST)
+                val folderExists = runBlocking { repository.getAllFolders().first().any { it.id == parsed } }
+                if (!folderExists) {
+                    return jsonResponse(JSONObject().put("error", "Folder not found"), Response.Status.NOT_FOUND)
+                }
+                parsed
+            }
+        }
+        runBlocking { repository.moveItemsToFolder(listOf(item.id), rawFolder) }
+        return jsonResponse(JSONObject().put("status", "ok").put("id", item.id).put("folderId", rawFolder ?: JSONObject.NULL))
+    }
+
     private fun handleUpload(session: IHTTPSession): Response {
+        val queryFolderParam = getQueryParam(session, "folderId")?.trim().orEmpty()
+        val queryFolderId = if (queryFolderParam.isNotEmpty() &&
+            !queryFolderParam.equals("none", ignoreCase = true) &&
+            !queryFolderParam.equals("all", ignoreCase = true)
+        ) {
+            resolveValidFolderId(queryFolderParam.toLongOrNull())
+        } else {
+            null
+        }
+
         val filesMap = HashMap<String, String>()
         session.parseBody(filesMap)
 
@@ -307,7 +426,13 @@ class LocalHttpServer(
 
                     runBlocking {
                         FileInputStream(tempFile).use { inputStream ->
-                            repository.saveInputStream(inputStream, originalName, mimeType, sourceApp = "Web Upload")
+                            repository.saveInputStream(
+                                inputStream = inputStream,
+                                fileName = originalName,
+                                mimeType = mimeType,
+                                sourceApp = "Web Upload",
+                                folderId = queryFolderId
+                            )
                         }
                     }
                     uploadedCount++
@@ -358,6 +483,8 @@ class LocalHttpServer(
             .put("originalFileName", item.originalFileName ?: JSONObject.NULL)
             .put("fileSize", item.fileSize)
             .put("createdAt", item.createdAt)
+            .put("folderId", item.folderId ?: JSONObject.NULL)
+            .put("sourceApp", item.sourceApp)
             .put("favorite", item.favorite)
             .put("archived", item.archived)
     }
