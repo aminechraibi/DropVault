@@ -6,6 +6,7 @@ import android.net.Uri
 import com.example.data.database.*
 import com.example.data.preferences.SettingsRepository
 import com.example.data.storage.FileStorageManager
+import com.example.diagnostics.AppLogger
 import kotlinx.coroutines.flow.Flow
 import java.io.InputStream
 
@@ -122,6 +123,7 @@ class InboxRepository(
             val id = inboxDao.insertItem(item)
             SaveResult.Success(item.copy(id = id))
         } catch (e: Exception) {
+            AppLogger.error("InboxRepository", "Failed to save imported URI", e)
             SaveResult.Error(e.message ?: "Failed to save file")
         }
     }
@@ -155,6 +157,7 @@ class InboxRepository(
             val id = inboxDao.insertItem(item)
             SaveResult.Success(item.copy(id = id))
         } catch (e: Exception) {
+            AppLogger.error("InboxRepository", "Failed to save uploaded stream", e)
             SaveResult.Error(e.message ?: "Failed to save stream")
         }
     }
@@ -210,7 +213,9 @@ class InboxRepository(
     suspend fun exportBackupJson(): String = backupManager.exportToJson()
 
     suspend fun importBackupJson(rawJson: String): Result<com.example.data.backup.BackupRestoreSummary> =
-        backupManager.importFromJson(rawJson)
+        backupManager.importFromJson(rawJson).onFailure { error ->
+            AppLogger.error("BackupManager", "Backup restore failed", error)
+        }
 
     suspend fun clearAllData() {
         fileStorageManager.clearAllInboxFiles()

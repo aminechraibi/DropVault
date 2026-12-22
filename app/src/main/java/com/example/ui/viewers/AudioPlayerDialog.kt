@@ -30,7 +30,8 @@ fun AudioPlayerDialog(
     item: InboxItem,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
-    onMoveToFolder: () -> Unit = {}
+    onMoveToFolder: () -> Unit = {},
+    onShare: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val file = item.localFilePath?.let { File(it) }
@@ -91,6 +92,15 @@ fun AudioPlayerDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.testTag("audio_viewer_share_button")
+                ) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = "Share Audio"
+                    )
+                }
                 IconButton(
                     onClick = onMoveToFolder,
                     modifier = Modifier.testTag("audio_viewer_move_button")

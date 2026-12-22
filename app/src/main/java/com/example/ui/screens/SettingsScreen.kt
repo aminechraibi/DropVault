@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -8,6 +11,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,9 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.diagnostics.AppLogger
+import com.example.share.ShareHelper
 import com.example.ui.InboxViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,7 +72,31 @@ fun SettingsScreen(
         appName to versionName
     }
 
+    val diagnosticsSnapshot by AppLogger.snapshot.collectAsStateWithLifecycle()
     var showClearDataDialog by remember { mutableStateOf(false) }
+    var showLogsDialog by remember { mutableStateOf(false) }
+    var showClearLogsDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        AppLogger.refreshSnapshot()
+    }
+
+    val exportLogsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            val report = AppLogger.buildReportText()
+            val out = context.contentResolver.openOutputStream(uri)
+                ?: error("Unable to open destination file.")
+            out.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+        }.onSuccess {
+            Toast.makeText(context, "Diagnostic logs saved", Toast.LENGTH_SHORT).show()
+        }.onFailure { err ->
+            AppLogger.error("SettingsScreen", "Failed to save diagnostic logs", err)
+            Toast.makeText(context, "Save failed: ${err.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -388,6 +419,141 @@ fun SettingsScreen(
                 }
             }
 
+            // Logging & Diagnostics Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Diagnostics",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val kbUsed = (diagnosticsSnapshot.totalBytes + 1023L) / 1024L
+                        Text(
+                            text = "$kbUsed KB / 500 KB",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = if (diagnosticsSnapshot.entries.isEmpty()) {
+                            "No warnings, errors, or crashes recorded. Logs stay local (max 500 KB, oldest removed automatically) with credentials redacted."
+                        } else {
+                            "${diagnosticsSnapshot.entries.size} unique • ${diagnosticsSnapshot.totalOccurrences} total " +
+                                "(Crashes: ${diagnosticsSnapshot.crashCount}, Errors: ${diagnosticsSnapshot.errorCount}, Warnings: ${diagnosticsSnapshot.warningCount})"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { showLogsDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("view_logs_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("View Logs")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val report = AppLogger.buildReportText()
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("DropVault Diagnostics", report))
+                                Toast.makeText(context, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("copy_logs_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                                exportLogsLauncher.launch("dropvault-diagnostics-$stamp.txt")
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("export_logs_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Save")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                ShareHelper.sharePlainText(
+                                    context,
+                                    "DropVault Diagnostic Report",
+                                    AppLogger.buildReportText()
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("share_logs_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share")
+                        }
+
+                        OutlinedButton(
+                            onClick = { showClearLogsDialog = true },
+                            enabled = diagnosticsSnapshot.entries.isNotEmpty(),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("clear_logs_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Clear")
+                        }
+                    }
+                }
+            }
+
             // About Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -537,6 +703,90 @@ fun SettingsScreen(
                 TextButton(
                     onClick = { showClearDataDialog = false },
                     modifier = Modifier.testTag("cancel_clear_data_button")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showLogsDialog) {
+        val reportText = remember(diagnosticsSnapshot) { AppLogger.buildReportText() }
+        AlertDialog(
+            onDismissRequest = { showLogsDialog = false },
+            title = { Text("Diagnostic Logs") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = reportText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showLogsDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Close")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("DropVault Diagnostics", reportText))
+                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Copy")
+                    }
+                    TextButton(
+                        onClick = {
+                            ShareHelper.sharePlainText(context, "DropVault Diagnostic Report", reportText)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Share")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showClearLogsDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearLogsDialog = false },
+            title = { Text("Clear diagnostic logs?") },
+            text = {
+                Text("This removes all locally recorded warnings, errors, and crash reports.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearLogsDialog = false
+                        AppLogger.clearLogs {
+                            // Snapshot flow updates automatically
+                        }
+                        Toast.makeText(context, "Diagnostic logs cleared", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearLogsDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel")
                 }

@@ -430,7 +430,24 @@ jobs:
 
       - name: Generate release notes
         run: |
-          CHANGELOG=$(git log -n 10 --pretty=format:"- %s (%h)")
+          CHANGELOG_SECTION=$(python3 - <<'PY'
+          import os, re
+          ver = os.environ["VERSION_NAME"]
+          path = "CHANGELOG.md"
+          if not os.path.exists(path):
+              raise SystemExit(0)
+          text = open(path, "r", encoding="utf-8").read()
+          pattern = rf"(?ms)^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)"
+          m = re.search(pattern, text)
+          if m:
+              print(m.group(1).strip())
+          PY
+          )
+          if [ -n "$CHANGELOG_SECTION" ]; then
+            CHANGES_BLOCK="$CHANGELOG_SECTION"
+          else
+            CHANGES_BLOCK="$(git log -n 10 --pretty=format:'- %s (%h)')"
+          fi
           cat > release-notes.md <<EOF
           ## DropVault ${TAG_NAME} (Build ${VERSION_CODE})
 
@@ -440,8 +457,8 @@ jobs:
           - **APK**: \`${APK_BASENAME}\`
           - **SHA-256**: \`${APK_SHA256}\`
 
-          ### Recent Changes
-          ${CHANGELOG}
+          ### Changes
+          ${CHANGES_BLOCK}
 
           ### Installation
           1. Download \`${APK_BASENAME}\` and \`${APK_BASENAME}.sha256\`.

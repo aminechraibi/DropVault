@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.database.InboxItem
 import com.example.data.database.ItemType
+import com.example.share.ShareHelper
 import com.example.ui.InboxViewModel
 import com.example.ui.components.InboxCard
 import com.example.ui.components.MoveToFolderDialog
@@ -182,6 +183,19 @@ fun InboxScreen(
                         )
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val selectedItems = items.filter { it.id in uiState.selectedItemIds }
+                                    ShareHelper.shareItemsBulk(context, selectedItems)
+                                },
+                                modifier = Modifier.testTag("multi_select_share_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.Share,
+                                    contentDescription = "Share Selected",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     moveTargetIds = uiState.selectedItemIds.toList()
@@ -401,6 +415,9 @@ fun InboxScreen(
                             onToggleFavorite = {
                                 viewModel.toggleFavorite(item)
                             },
+                            onShare = {
+                                ShareHelper.shareItem(context, item)
+                            },
                             onMoveToFolder = {
                                 moveTargetIds = listOf(item.id)
                                 moveCurrentFolderId = item.folderId
@@ -504,7 +521,8 @@ fun InboxScreen(
                     viewModel.deleteItem(item)
                     activeDialogItemId = null
                 },
-                onMoveToFolder = openMoveForCurrentItem
+                onMoveToFolder = openMoveForCurrentItem,
+                onShare = { ShareHelper.shareItem(context, item) }
             )
             ItemType.VIDEO -> VideoPlayerDialog(
                 item = item,
@@ -513,7 +531,8 @@ fun InboxScreen(
                     viewModel.deleteItem(item)
                     activeDialogItemId = null
                 },
-                onMoveToFolder = openMoveForCurrentItem
+                onMoveToFolder = openMoveForCurrentItem,
+                onShare = { ShareHelper.shareItem(context, item) }
             )
             else -> FileViewerDialog(
                 item = item,

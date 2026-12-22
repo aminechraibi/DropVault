@@ -40,6 +40,7 @@ fun InboxCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onShare: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onToggleArchive: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
@@ -150,7 +151,7 @@ fun InboxCard(
                             )
                         }
 
-                        if (onMoveToFolder != null || onToggleArchive != null || onDelete != null) {
+                        if (onShare != null || onMoveToFolder != null || onToggleArchive != null || onDelete != null) {
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
                                     Icon(
@@ -164,6 +165,18 @@ fun InboxCard(
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
+                                    if (onShare != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Share") },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Share, contentDescription = null)
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onShare()
+                                            }
+                                        )
+                                    }
                                     if (onMoveToFolder != null) {
                                         DropdownMenuItem(
                                             text = { Text("Move to Folder") },

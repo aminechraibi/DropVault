@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,7 +32,8 @@ fun VideoPlayerDialog(
     item: InboxItem,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
-    onMoveToFolder: () -> Unit = {}
+    onMoveToFolder: () -> Unit = {},
+    onShare: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val file = item.localFilePath?.let { File(it) }
@@ -102,6 +104,18 @@ fun VideoPlayerDialog(
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(
+                            onClick = onShare,
+                            colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.55f)),
+                            modifier = Modifier.testTag("video_viewer_share_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = "Share Video",
+                                tint = Color.White
+                            )
+                        }
+
                         IconButton(
                             onClick = onMoveToFolder,
                             colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.55f)),

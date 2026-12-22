@@ -15,6 +15,7 @@ import com.example.data.domain.InboxRepository
 import com.example.data.preferences.SettingsRepository
 import com.example.data.storage.FileStorageManager
 import com.example.device.DeviceInfoProvider
+import com.example.diagnostics.AppLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -81,7 +82,7 @@ class ServerService : Service() {
                 showNotification(ip, port, pin, startInForeground = true)
                 isRunning = true
             } catch (e: Exception) {
-                e.printStackTrace()
+                AppLogger.error("ServerService", "Failed to start local web server on port $port", e)
                 httpServer?.stop()
                 httpServer = null
                 isRunning = false

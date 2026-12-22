@@ -24,6 +24,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.database.InboxItem
+import com.example.share.ShareHelper
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,17 +106,7 @@ fun ImageViewerDialog(
                         }
 
                         IconButton(
-                            onClick = {
-                                if (file != null && file.exists()) {
-                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = item.mimeType
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share Image"))
-                                }
-                            },
+                            onClick = { ShareHelper.shareItem(context, item) },
                             colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.55f))
                         ) {
                             Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White)

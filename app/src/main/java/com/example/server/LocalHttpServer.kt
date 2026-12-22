@@ -5,6 +5,7 @@ import com.example.data.database.InboxItem
 import com.example.data.domain.InboxRepository
 import com.example.device.DeviceInfoProvider
 import com.example.device.StorageInfoProvider
+import com.example.diagnostics.AppLogger
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -12,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,7 +39,6 @@ class LocalHttpServer(
 
         if (method == Method.OPTIONS) {
             return newFixedLengthResponse(Response.Status.NO_CONTENT, "text/plain", "").apply {
-                addHeader("Access-Control-Allow-Origin", "*")
                 addHeader("Access-Control-Allow-Headers", "Content-Type, X-Auth-Token")
                 addHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
             }
@@ -50,13 +51,19 @@ class LocalHttpServer(
         if (uri == "/api/login" && method == Method.POST) {
             val body = parseJsonBody(session)
             val pin = body.optString("pin").trim()
-            return if (pin.isNotEmpty() && pin == activePin) {
+            val expected = activePin
+            val pinMatches = pin.isNotEmpty() && expected.isNotEmpty() && MessageDigest.isEqual(
+                pin.toByteArray(Charsets.UTF_8),
+                expected.toByteArray(Charsets.UTF_8)
+            )
+            return if (pinMatches) {
                 val token = UUID.randomUUID().toString()
                 sessionTokens.add(token)
                 jsonResponse(JSONObject().put("status", "ok").put("token", token)).apply {
                     addHeader("Set-Cookie", "$AUTH_COOKIE_NAME=$token; Path=/; HttpOnly; SameSite=Strict")
                 }
             } else {
+                AppLogger.warn("LocalHttpServer", "Rejected login attempt with invalid PIN")
                 jsonResponse(
                     JSONObject().put("status", "error").put("message", "Invalid PIN"),
                     Response.Status.UNAUTHORIZED
@@ -65,16 +72,29 @@ class LocalHttpServer(
         }
 
         // Authenticate API requests via header, query parameter, or HttpOnly cookie
-        val token = resolveAuthToken(session)
-        if (token == null || !sessionTokens.contains(token)) {
+        val authResult = resolveAuthToken(session)
+        if (authResult == null || !sessionTokens.contains(authResult.token)) {
             return jsonResponse(
                 JSONObject().put("error", "Unauthorized"),
                 Response.Status.UNAUTHORIZED
             )
         }
 
+        // Extra CSRF guard for cookie-only state-changing requests
+        if (authResult.fromCookieOnly && method != Method.GET && method != Method.HEAD) {
+            val origin = session.headers["origin"]
+            val host = session.headers["host"]
+            if (!origin.isNullOrBlank() && !isSameOrigin(origin, host)) {
+                AppLogger.warn("LocalHttpServer", "Blocked cross-origin mutation request on $uri")
+                return jsonResponse(
+                    JSONObject().put("error", "Forbidden origin"),
+                    Response.Status.FORBIDDEN
+                )
+            }
+        }
+
         if (uri == "/api/logout" && method == Method.POST) {
-            sessionTokens.remove(token)
+            sessionTokens.remove(authResult.token)
             return jsonResponse(JSONObject().put("status", "ok")).apply {
                 addHeader("Set-Cookie", "$AUTH_COOKIE_NAME=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
             }
@@ -94,6 +114,7 @@ class LocalHttpServer(
                 else -> jsonResponse(JSONObject().put("error", "Not Found"), Response.Status.NOT_FOUND)
             }
         } catch (e: Exception) {
+            AppLogger.error("LocalHttpServer", "Error handling $method $uri", e)
             jsonResponse(
                 JSONObject().put("error", e.message ?: "Server error"),
                 Response.Status.INTERNAL_ERROR
@@ -101,17 +122,30 @@ class LocalHttpServer(
         }
     }
 
-    private fun resolveAuthToken(session: IHTTPSession): String? {
+    private data class ResolvedAuth(val token: String, val fromCookieOnly: Boolean)
+
+    private fun resolveAuthToken(session: IHTTPSession): ResolvedAuth? {
         val headerToken = session.headers["x-auth-token"]?.takeIf { it.isNotBlank() }
-        if (headerToken != null) return headerToken
+        if (headerToken != null) return ResolvedAuth(headerToken, fromCookieOnly = false)
 
         val queryToken = getQueryParam(session, "token")?.takeIf { it.isNotBlank() }
-        if (queryToken != null) return queryToken
+        if (queryToken != null) return ResolvedAuth(queryToken, fromCookieOnly = false)
 
         val cookieToken = session.cookies?.read(AUTH_COOKIE_NAME)?.takeIf { it.isNotBlank() }
-        if (cookieToken != null) return cookieToken
+        if (cookieToken != null) return ResolvedAuth(cookieToken, fromCookieOnly = true)
 
         return null
+    }
+
+    private fun isSameOrigin(origin: String, host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        return try {
+            val uri = java.net.URI(origin)
+            val originAuthority = if (uri.port > 0) "${uri.host}:${uri.port}" else uri.host
+            originAuthority.equals(host, ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun handleDevice(): Response {
@@ -165,7 +199,13 @@ class LocalHttpServer(
         val filePath = item?.localFilePath
             ?: return jsonResponse(JSONObject().put("error", "File not found"), Response.Status.NOT_FOUND)
 
-        val file = File(filePath)
+        val inboxRoot = File(context.filesDir, "inbox").canonicalFile
+        val file = File(filePath).canonicalFile
+        val insideInbox = file.path.startsWith(inboxRoot.path + File.separator)
+        if (!insideInbox) {
+            AppLogger.warn("LocalHttpServer", "Blocked file access outside inbox directory for item $id")
+            return jsonResponse(JSONObject().put("error", "Access denied"), Response.Status.FORBIDDEN)
+        }
         if (!file.exists()) {
             return jsonResponse(JSONObject().put("error", "Physical file missing"), Response.Status.NOT_FOUND)
         }
@@ -324,8 +364,8 @@ class LocalHttpServer(
 
     private fun jsonResponse(data: Any, status: Response.IStatus = Response.Status.OK): Response {
         return newFixedLengthResponse(status, "application/json; charset=utf-8", data.toString()).apply {
-            addHeader("Access-Control-Allow-Origin", "*")
             addHeader("Cache-Control", "no-store")
+            addHeader("X-Content-Type-Options", "nosniff")
         }
     }
 

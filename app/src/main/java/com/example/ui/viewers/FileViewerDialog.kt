@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.data.database.InboxItem
 import com.example.device.StorageInfoProvider
+import com.example.share.ShareHelper
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,17 +126,7 @@ fun FileViewerDialog(
                 }
 
                 IconButton(
-                    onClick = {
-                        if (file != null && file.exists()) {
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = item.mimeType
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share File"))
-                        }
-                    }
+                    onClick = { ShareHelper.shareItem(context, item) }
                 ) {
                     Icon(Icons.Default.Share, contentDescription = "Share")
                 }
